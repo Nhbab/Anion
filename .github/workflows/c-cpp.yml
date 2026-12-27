@@ -18,5 +18,3 @@ jobs:
       run: sudo apt-get update && sudo apt-get install -y gcc-multilib libc6-dev-i386 qemu-system-x86
     - name: make
       run: make ext2boot
-    - name: make run
-      run: make run-ext2
