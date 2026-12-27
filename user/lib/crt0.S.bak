@@ -1,0 +1,12 @@
+/* User-space C runtime entry point for .ef (EF+ef_) executables. */
+.section .text
+.global _efl_start
+_efl_start:
+    xor  %ebp, %ebp
+    mov  4(%esp), %eax      /* argc */
+    mov  8(%esp), %ebx      /* argv */
+    push %ebx
+    push %eax
+    call __ef_start_c
+1:
+    jmp  1b

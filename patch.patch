@@ -1,0 +1,95 @@
+--- /tmp/ef_loader.orig.c	2026-12-22 09:07:52.248740830 +0000
++++ arch/i386/ef_loader.c	2026-12-22 09:07:52.258985515 +0000
+@@ -1,6 +1,7 @@
+ #include "ef.h"
+ #include "task.h"
+ #include "vfs.h"
++#include "elf32_parse.h"
+ 
+ static bool map_user_range(uint32_t pd_phys, uint32_t vstart, uint32_t vend, uint32_t flags) {
+     uint32_t va = PAGE_DOWN(vstart);
+@@ -399,3 +400,55 @@
+         }
+     }
+ }
++
++/* ---- Standard static ELF32 (i386 ET_EXEC) executables ---- */
++static bool elf32_load_executable(const uint8_t *buf, size_t size, uint32_t pd_phys, ef_exec_info_t *out) {
++    elf32_plan_t plan;
++    if (!out || elf32_parse(buf, size, &plan) != 0)
++        return false;
++
++    k_memset(out, 0, sizeof(*out));
++    out->entry = plan.entry;
++    out->max_vaddr = USER_SPACE_START;
++
++    for (unsigned i = 0; i < plan.load_count; i++) {
++        const elf32_seg_t *seg = &plan.loads[i];
++        if (seg->vaddr < USER_SPACE_START || (uint64_t)seg->vaddr + seg->memsz >= USER_LIB_BASE)
++            return false;
++        uint32_t vend = seg->vaddr + seg->memsz;
++        if (!map_user_range(pd_phys, seg->vaddr, vend, PTE_PRESENT | PTE_WRITE | PTE_USER))
++            return false;
++        if (!vmm_zero_user(pd_phys, seg->vaddr, (size_t)seg->memsz))
++            return false;
++        if (seg->filesz > 0 &&
++            !vmm_copy_to_user(pd_phys, seg->vaddr, buf + seg->offset, (size_t)seg->filesz))
++            return false;
++        if (vend > out->max_vaddr)
++            out->max_vaddr = vend;
++    }
++
++    if (plan.has_tls) {
++        /* Same TLS placement as the .ef path, so glibc's TLS block is user-accessible. */
++        uint32_t tls_va = 0x0FE00000u;
++        uint32_t tls_sz = plan.tls.memsz;
++        if (!map_user_range(pd_phys, tls_va, tls_va + tls_sz + 16u, PTE_PRESENT | PTE_WRITE | PTE_USER))
++            return false;
++        vmm_zero_user(pd_phys, tls_va, tls_sz + 16u);
++        if (plan.tls.filesz > 0)
++            vmm_copy_to_user(pd_phys, tls_va, buf + plan.tls.offset, (size_t)plan.tls.filesz);
++        out->tls_base = tls_va;
++        out->tls_size = tls_sz;
++    }
++    return true;
++}
++
++/* Single entry point used by the exec path: picks the loader by file magic. */
++bool exec_load_any(const uint8_t *buf, size_t size, uint32_t pd_phys, ef_exec_info_t *out) {
++    if (elf32_is_exec(buf, size))
++        return elf32_load_executable(buf, size, pd_phys, out);
++    return ef_load_executable(buf, size, pd_phys, out);
++}
++
++bool exec_validate_any(const uint8_t *buf, size_t size) {
++    return elf32_is_exec(buf, size) || ef_validate(buf, size, EF_ET_EXEC);
++}
+--- /tmp/task.orig.c	2026-12-22 09:07:52.249813676 +0000
++++ arch/i386/task.c	2026-12-22 09:07:52.259145299 +0000
+@@ -3,6 +3,8 @@
+ 
+ extern void switch_context(uint32_t *old_esp_ptr, uint32_t new_esp);
+ extern void usermode_return(void);
++bool exec_validate_any(const uint8_t *buf, size_t size);
++bool exec_load_any(const uint8_t *buf, size_t size, uint32_t pd_phys, ef_exec_info_t *out);
+ 
+ static task_t  tasks[MAX_TASKS];
+ static task_t *curr_task;
+@@ -200,7 +202,7 @@
+         kprintf("exec: '%s' not found\n", path ? path : "");
+         return -1;
+     }
+-    if (!ef_validate(node->data, node->size, EF_ET_EXEC)) {
++    if (!exec_validate_any(node->data, node->size)) {
+         kprintf("exec: '%s' is not a valid .ef executable\n", node->name);
+         return -1;
+     }
+@@ -251,7 +253,7 @@
+ 
+     ef_exec_info_t info;
+     uint32_t user_sp = 0;
+-    if (!ef_load_executable(node->data, node->size, t->pd_phys, &info) ||
++    if (!exec_load_any(node->data, node->size, t->pd_phys, &info) ||
+         !setup_user_stack(t->pd_phys, argc, argv, &user_sp)) {
+         vmm_destroy_user_pd(t->pd_phys);
+         kfree(t->kstack);

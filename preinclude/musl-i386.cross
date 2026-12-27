@@ -1,0 +1,18 @@
+[binaries]
+c = 'gcc'
+ar = 'ar'
+strip = 'strip'
+pkg-config = 'pkg-config'
+
+[built-in options]
+c_args = ['-m32', '-no-pie', '-specs=/home/hi/Anion/kernel/preinclude/musl-i386-local.specs', '-isystem', '/home/hi/Anion/kernel/preinclude/musl-i386/include', '-isystem', '/home/hi/Anion/kernel/preinclude/x11-sysroot/include']
+c_link_args = ['-m32', '-static', '-no-pie', '-specs=/home/hi/Anion/kernel/preinclude/musl-i386-local.specs', '-L/home/hi/Anion/kernel/preinclude/musl-i386/lib']
+
+[properties]
+needs_exe_wrapper = true
+
+[host_machine]
+system = 'linux'
+cpu_family = 'x86'
+cpu = 'i686'
+endian = 'little'
