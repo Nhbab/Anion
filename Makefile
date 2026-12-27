@@ -97,7 +97,7 @@ $(RDROOT)/bin/%.ef: $(CRT_BASE) $(BUILD)/user/libef.o $(BUILD)/user/%.app.o user
 	$(OBJCOPY) -O binary $(BUILD)/user/$*.ef.elf $@
 	$(call PAD_EF,$@)
 
-BASH_RAW ?= bash_raw.ef
+BASH_RAW ?= bash.ef
 
 $(RDROOT)/bin/bash: $(BASH_RAW) | $(BUILD)
 	mkdir -p $(dir $@)
