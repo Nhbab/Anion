@@ -6,15 +6,32 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  release:
+    types: [published]
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Install 32-bit build dependencies
-      run: sudo apt-get update && sudo apt-get install -y gcc-multilib libc6-dev-i386 qemu-system-x86
-    - name: make
-      run: make ext2boot
+      - uses: actions/checkout@v4
+
+      - name: Install 32-bit build dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib libc6-dev-i386 qemu-system-x86
+
+      - name: make
+        run: make ext2boot
+
+      - name: Upload disk images as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: anion-disk-images
+          path: |
+            build/anion-ext2.img
+            build/anion-ext2.vmdk
+
+      - name: Upload disk images to GitHub Release
+        if: github.event_name == 'release' && github.event.action == 'published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" build/anion-ext2.img build/anion-ext2.vmdk --clobber --repo "$GITHUB_REPOSITORY"
