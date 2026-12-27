@@ -54,22 +54,14 @@ jobs:
           RELEASE_DATE="$(date -u +'%Y/%m/%d')"
           PREFIX="release/${RELEASE_DATE}/"
           
-          # Lấy danh sách các release đã có trong ngày và tìm số thứ tự lớn nhất
-          LAST_NUM=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' \
-            | grep "^${PREFIX}" \
-
-            | sed "s|^${PREFIX}||" \
-            | grep -E '^[0-999]+$' \
-            | sort -n \
-            | tail -n 1)
+          LAST_NUM=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100000 --json tagName --jq '.[].tagName' | grep "^${PREFIX}" | sed "s|^${PREFIX}||" | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
           
           NEXT_NUM=$(( ${LAST_NUM:-0} + 1 ))
           RELEASE_TAG="${PREFIX}${NEXT_NUM}"
           
           gh release create "$RELEASE_TAG" build/anion-ext2.img build/anion-ext2.vmdk \
-            --title "Release ${RELEASE_DATE} #${NEXT_NUM}" --generate-notes --target "$GITHUB_SHA" \
+            --title "Release ${RELEASE_DATE}/${NEXT_NUM}" --generate-notes --target "$GITHUB_SHA" \
             --repo "$GITHUB_REPOSITORY"
-
 
       - name: Upload disk images to GitHub Release
         if: github.event_name == 'release' && github.event.action == 'published' && !startsWith(github.event.release.tag_name, 'release/')
