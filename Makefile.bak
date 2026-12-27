@@ -1,0 +1,122 @@
+# Anion OS build system (Kernel + .ef programs + .efl shared libraries)
+CC      ?= gcc
+LD      ?= ld
+OBJCOPY ?= objcopy
+NAME    := meaty
+BUILD   := build
+KERNEL  := $(BUILD)/$(NAME).elf
+INITRD  := $(BUILD)/initrd.tar
+ISOFILE := $(BUILD)/$(NAME).iso
+ISODIR  := $(BUILD)/isodir
+RDROOT  := $(BUILD)/initrd
+
+SRC_C := $(wildcard arch/i386/*.c)
+SRC_S := $(wildcard arch/i386/*.S)
+OBJS  := $(patsubst arch/i386/%.c,$(BUILD)/%.o,$(SRC_C)) $(patsubst arch/i386/%.S,$(BUILD)/%.o,$(SRC_S))
+DEPS  := $(OBJS:.o=.d)
+
+CFLAGS  := -m32 -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter \
+           -ffreestanding -fno-stack-protector -fno-pic -fno-builtin -fno-common \
+           -Iinclude -MMD -MP
+ASFLAGS := -m32 -ffreestanding -g -MMD -MP
+LDFLAGS := -m32 -nostdlib -static -no-pie -T linker.ld \
+           -Wl,-z,max-page-size=0x1000 -Wl,-z,noexecstack -Wl,--build-id=none
+
+# Userland (.ef executables via program_port.txt, .efl libraries via libaries_port.txt)
+U_CFLAGS   := -m32 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter \
+              -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -fno-common \
+              -Iuser/include
+LIB_CFLAGS := -m32 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter \
+              -ffreestanding -fno-stack-protector -fPIC -fno-builtin -fno-common \
+              -Iuser/include
+
+CRT_BASE := $(BUILD)/user/crt0.o
+CRT_OBJ := $(CRT_BASE) $(BUILD)/user/libef.o $(BUILD)/user/libc.o
+MUSL_LIBC := build/musl-i386/lib/libc.a
+LIBGCC_32 := $(shell $(CC) -m32 -print-libgcc-file-name)
+
+LIB_SRCS := $(wildcard user/libs/*.c)
+EFL_BINS := $(patsubst user/libs/%.c,$(RDROOT)/lib/%.efl,$(LIB_SRCS))
+
+APP_SRCS := $(wildcard user/apps/*.c)
+EF_BINS  := $(patsubst user/apps/%.c,$(RDROOT)/bin/%.ef,$(APP_SRCS))
+
+.PHONY: all iso run debug clean userland
+
+all: $(KERNEL) userland
+
+$(BUILD):
+	mkdir -p $(BUILD) $(BUILD)/user $(RDROOT)/bin $(RDROOT)/lib $(RDROOT)/etc
+
+$(BUILD)/%.o: arch/i386/%.c | $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/%.o: arch/i386/%.S | $(BUILD)
+	$(CC) $(ASFLAGS) -c $< -o $@
+
+$(KERNEL): $(OBJS) linker.ld
+	$(CC) $(LDFLAGS) -o $@ $(OBJS)
+
+# Userland CRT
+$(BUILD)/user/crt0.o: user/lib/crt0.S | $(BUILD)
+	$(CC) -m32 -ffreestanding -c $< -o $@
+
+$(BUILD)/user/libef.o: user/lib/libef.c user/include/efos.h | $(BUILD)
+	$(CC) $(U_CFLAGS) -Ibuild/musl-i386/include -c $< -o $@
+
+$(BUILD)/user/libc.o: user/lib/libc.c user/include/efos.h | $(BUILD)
+	$(CC) $(U_CFLAGS) -c $< -o $@
+
+# .efl Shared Libraries (libaries_port.txt)
+$(BUILD)/user/%.lib.o: user/libs/%.c | $(BUILD)
+	$(CC) $(LIB_CFLAGS) -c $< -o $@
+
+$(BUILD)/user/%.so: $(BUILD)/user/%.lib.o libaries_port.txt
+	$(LD) -m elf_i386 -shared -Bsymbolic -T libaries_port.txt $< -o $@
+
+$(RDROOT)/lib/%.efl: $(BUILD)/user/%.so
+	$(OBJCOPY) -O binary -R .eh_discard $< $@
+
+# .ef Executables (program_port.txt)
+$(BUILD)/user/%.app.o: user/apps/%.c user/include/efos.h | $(BUILD)
+	$(CC) $(U_CFLAGS) -c $< -o $@
+
+$(RDROOT)/bin/%.ef: $(CRT_BASE) $(BUILD)/user/libef.o $(BUILD)/user/%.app.o user/bash_ef.ld $(MUSL_LIBC)
+	mkdir -p $(dir $@)
+	$(LD) -m elf_i386 -T user/bash_ef.ld -nostdlib \
+		$(CRT_BASE) $(BUILD)/user/libef.o \
+		--start-group $(BUILD)/user/$*.app.o $(MUSL_LIBC) $(LIBGCC_32) --end-group \
+		-o $(BUILD)/user/$*.ef.elf
+	$(OBJCOPY) -O binary $(BUILD)/user/$*.ef.elf $@
+
+$(RDROOT)/bin/bash.ef: bash_raw.ef
+		mkdir -p $(dir $@)
+		cp $< $@
+
+userland: $(EFL_BINS) $(EF_BINS)
+
+$(INITRD): $(EFL_BINS) $(EF_BINS)
+	mkdir -p $(RDROOT)/etc $(RDROOT)/tmp $(RDROOT)/home
+	printf "Welcome to Anion OS v0.2.0 (EF+ef_ .ef / .efl executable format)\n" > $(RDROOT)/etc/motd
+	printf "Anion OS 0.2.0 i386\n" > $(RDROOT)/etc/version
+	tar --format=ustar -C $(RDROOT) -cf $@ .
+
+iso: $(ISOFILE)
+
+$(ISOFILE): $(KERNEL) $(INITRD) iso/boot/grub/grub.cfg
+	rm -rf $(ISODIR) && mkdir -p $(ISODIR)/boot/grub
+	cp $(KERNEL) $(ISODIR)/boot/$(NAME).elf
+	cp $(INITRD) $(ISODIR)/boot/initrd.tar
+	cp iso/boot/grub/grub.cfg $(ISODIR)/boot/grub/
+	grub-mkrescue -o $@ $(ISODIR)
+
+run: iso
+	qemu-system-i386 -cdrom $(ISOFILE) -serial stdio -m 64M -no-reboot -no-shutdown
+
+debug: iso
+	qemu-system-i386 -cdrom $(ISOFILE) -serial stdio -m 64M -s -S
+
+clean:
+	rm -rf $(BUILD)
+
+-include $(DEPS)

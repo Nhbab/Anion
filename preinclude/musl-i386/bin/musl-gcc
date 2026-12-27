@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${REALGCC:-gcc -m32}" "$@" -specs "/home/hi/Anion/kernel/build/musl-i386/lib/musl-gcc.specs"

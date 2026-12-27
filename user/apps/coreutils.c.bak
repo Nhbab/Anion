@@ -1,0 +1,110 @@
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/utsname.h>
+#include <unistd.h>
+
+static const char *base(const char *p) {
+    const char *s = strrchr(p, '/');
+    return s ? s + 1 : p;
+}
+
+static int cmd_ls(int argc, char **argv) {
+    const char *path = argc > 1 ? argv[1] : ".";
+    DIR *d = opendir(path);
+    if (!d) { perror("ls"); return 1; }
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        printf("%s%s\n", de->d_name, de->d_type == DT_DIR ? "/" : "");
+    }
+    closedir(d);
+    return 0;
+}
+
+static int cmd_cat(int argc, char **argv) {
+    char buf[1024];
+    if (argc < 2) {
+        ssize_t n;
+        while ((n = read(0, buf, sizeof(buf))) > 0) write(1, buf, n);
+        return 0;
+    }
+    int rc = 0;
+    for (int i = 1; i < argc; i++) {
+        int fd = open(argv[i], O_RDONLY);
+        if (fd < 0) { perror(argv[i]); rc = 1; continue; }
+        ssize_t n;
+        while ((n = read(fd, buf, sizeof(buf))) > 0) write(1, buf, n);
+        close(fd);
+    }
+    return rc;
+}
+
+static int cmd_echo(int argc, char **argv) {
+    for (int i = 1; i < argc; i++) {
+        if (i > 1) putchar(' ');
+        fputs(argv[i], stdout);
+    }
+    putchar('\n');
+    return 0;
+}
+
+static int cmd_pwd(void) {
+    char buf[512];
+    if (!getcwd(buf, sizeof(buf))) { perror("pwd"); return 1; }
+    puts(buf);
+    return 0;
+}
+
+static int cmd_mkdir(int argc, char **argv) {
+    int rc = 0;
+    for (int i = 1; i < argc; i++)
+        if (mkdir(argv[i], 0755) < 0) { perror(argv[i]); rc = 1; }
+    return rc;
+}
+
+static int cmd_rm(int argc, char **argv) {
+    int rc = 0;
+    for (int i = 1; i < argc; i++)
+        if (unlink(argv[i]) < 0) { perror(argv[i]); rc = 1; }
+    return rc;
+}
+
+static int cmd_touch(int argc, char **argv) {
+    int rc = 0;
+    for (int i = 1; i < argc; i++) {
+        int fd = open(argv[i], O_WRONLY | O_CREAT, 0644);
+        if (fd < 0) { perror(argv[i]); rc = 1; }
+        else close(fd);
+    }
+    return rc;
+}
+
+static int cmd_uname(int argc, char **argv) {
+    struct utsname u;
+    if (uname(&u) < 0) { perror("uname"); return 1; }
+    if (argc > 1 && strcmp(argv[1], "-a") == 0)
+        printf("%s %s %s %s %s\n", u.sysname, u.nodename, u.release, u.version, u.machine);
+    else
+        puts(u.sysname);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    const char *name = argc > 0 ? base(argv[0]) : "";
+    if (strcmp(name, "ls") == 0)    return cmd_ls(argc, argv);
+    if (strcmp(name, "cat") == 0)   return cmd_cat(argc, argv);
+    if (strcmp(name, "echo") == 0)  return cmd_echo(argc, argv);
+    if (strcmp(name, "pwd") == 0)   return cmd_pwd();
+    if (strcmp(name, "mkdir") == 0) return cmd_mkdir(argc, argv);
+    if (strcmp(name, "rm") == 0)    return cmd_rm(argc, argv);
+    if (strcmp(name, "touch") == 0) return cmd_touch(argc, argv);
+    if (strcmp(name, "uname") == 0) return cmd_uname(argc, argv);
+    if (strcmp(name, "clear") == 0) { fputs("\033[2J\033[H", stdout); return 0; }
+    if (strcmp(name, "true") == 0)  return 0;
+    if (strcmp(name, "false") == 0) return 1;
+    fprintf(stderr, "coreutils: unknown command '%s'\n", name);
+    return 1;
+}

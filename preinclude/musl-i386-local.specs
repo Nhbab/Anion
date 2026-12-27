@@ -1,0 +1,22 @@
+%rename cpp_options old_cpp_options
+
+*cpp_options:
+-nostdinc -isystem /home/hi/Anion/kernel/preinclude/musl-i386/include -isystem /home/hi/Anion/kernel/preinclude/x11-sysroot/include -isystem include%s %(old_cpp_options)
+
+*cc1:
+%(cc1_cpu) -nostdinc -isystem /home/hi/Anion/kernel/preinclude/musl-i386/include -isystem /home/hi/Anion/kernel/preinclude/x11-sysroot/include -isystem include%s
+
+*link_libgcc:
+-L/home/hi/Anion/kernel/preinclude/musl-i386/lib -L/usr/lib/gcc/x86_64-linux-gnu/15/32 -L .%s
+
+*libgcc:
+%:if-exists(libgcc.a%s) %:if-exists(libgcc_eh.a%s)
+
+*startfile:
+%{shared: /home/hi/Anion/kernel/preinclude/musl-i386/lib/crti.o crtbeginS.o%s; : /home/hi/Anion/kernel/preinclude/musl-i386/lib/crt1.o /home/hi/Anion/kernel/preinclude/musl-i386/lib/crti.o crtbeginT.o%s}
+
+*endfile:
+%{shared: crtendS.o%s /home/hi/Anion/kernel/preinclude/musl-i386/lib/crtn.o; : crtend.o%s /home/hi/Anion/kernel/preinclude/musl-i386/lib/crtn.o}
+
+*link:
+-m elf_i386 -nostdlib %{shared:-shared} %{!shared:-static -no-pie} %{rdynamic:-export-dynamic}
