@@ -131,10 +131,10 @@ $(ISOFILE): $(KERNEL) $(INITRD) iso/boot/grub/grub.cfg
 	grub-mkrescue -o $@ $(ISODIR)
 
 run: iso
-	qemu-system-i386 -cdrom $(ISOFILE) -serial stdio -m 64M -no-reboot -no-shutdown
+	qemu-system-i386 -cdrom $(ISOFILE) -serial stdio -m 64M -no-reboot -no-shutdown -nographic
 
 debug: iso
-	qemu-system-i386 -cdrom $(ISOFILE) -serial stdio -m 64M -s -S
+	qemu-system-i386 -cdrom $(ISOFILE) -serial stdio -m 64M -s -S -nographic
 
 clean:
 	rm -rf $(BUILD)
@@ -159,7 +159,7 @@ check-ef: userland
 
 # Boot QEMU with GDB stub (-s -S) and serial on stdio
 qemu-dbg: iso
-	qemu-system-i386 -cdrom $(ISO) -serial stdio -m 64M -no-reboot -no-shutdown -s -S
+	qemu-system-i386 -cdrom $(ISO) -serial stdio -m 64M -no-reboot -no-shutdown -s -S -nographic
 
 # Rebuild & reboot QEMU whenever C/S/ld/Makefile sources change (requires inotifywait)
 watch:
@@ -193,7 +193,7 @@ dev:
 	@$(MAKE) run
 
 run-disk: iso $(DISK_IMG)
-	qemu-system-i386 -cdrom $(ISO) -drive file=$(DISK_IMG),format=raw,if=ide,index=0,media=disk -serial stdio -m 64M -no-reboot -no-shutdown
+	qemu-system-i386 -cdrom $(ISO) -drive file=$(DISK_IMG),format=raw,if=ide,index=0,media=disk -serial stdio -m 64M -no-reboot -no-shutdown -nographic
 
 dev-disk:
 	@rm -f $(INITRD) $(ISO) $(DISK_IMG)
@@ -213,7 +213,7 @@ $(BOOT_IMG) $(BOOT_VMDK): $(KERNEL) $(INITRD) iso/boot/grub/grub.cfg make_boot_d
 	./make_boot_disk.sh $(KERNEL) $(INITRD) iso/boot/grub/grub.cfg $(BOOT_IMG) $(BOOT_VMDK)
 
 run-bootdisk: bootdisk
-	qemu-system-i386 -drive file=$(BOOT_IMG),format=raw,if=ide,index=0,media=disk -serial stdio -m 64M -no-reboot -no-shutdown
+	qemu-system-i386 -drive file=$(BOOT_IMG),format=raw,if=ide,index=0,media=disk -serial stdio -m 64M -no-reboot -no-shutdown -nographic
 
 dev-bootdisk:
 	@rm -f $(INITRD) $(BOOT_IMG) $(BOOT_VMDK)
@@ -234,7 +234,7 @@ $(EXT2_BOOT_IMG) $(EXT2_BOOT_VMDK): $(KERNEL) userland $(RDROOT)/bin/bash $(RDRO
 	./make_ext2_boot.sh $(KERNEL) $(RDROOT) $(EXT2_BOOT_IMG) $(EXT2_BOOT_VMDK)
 
 run-ext2: ext2boot
-	qemu-system-i386 -drive file=$(EXT2_BOOT_IMG),format=raw,if=ide,index=0,media=disk -serial stdio -m 128M -no-reboot -no-shutdown
+	qemu-system-i386 -drive file=$(EXT2_BOOT_IMG),format=raw,if=ide,index=0,media=disk -serial stdio -m 128M -no-reboot -no-shutdown -nographic
 
 dev-ext2:
 	@rm -f $(EXT2_BOOT_IMG) $(EXT2_BOOT_VMDK)
