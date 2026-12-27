@@ -1,4 +1,4 @@
-# Meaty Kernel
+# Anion OS
 
 A small but complete 32-bit x86 hobby kernel skeleton booted by GRUB (multiboot v1).
 
@@ -27,9 +27,9 @@ Requirements: gcc with 32-bit support (gcc-multilib), binutils, grub-pc-bin,
 xorriso, mtools, qemu-system-x86.
 
     make          # build build/meaty.elf
-    make run      # build ISO and boot it in QEMU (serial output on your terminal)
-    make debug    # boot paused, waiting for gdb on :1234
-    make clean
+    make ext2boot      # build ISO and boot it in QEMU (serial output on your terminal)
+    make ext2boot     # boot paused, waiting for gdb on :1234
+    make ext2boot 
 
 ## Extending
 Register an interrupt handler with `isr_register_handler(vector, fn)`, unmask
