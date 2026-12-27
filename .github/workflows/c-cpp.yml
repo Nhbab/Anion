@@ -52,14 +52,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           RELEASE_DATE="$(date -u +'%Y/%m/%d')"
-          RELEASE_TAG="release/${RELEASE_DATE}"
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release ${RELEASE_DATE} already exists; leaving it unchanged."
-          else
-            gh release create "$RELEASE_TAG" build/anion-ext2.img build/anion-ext2.vmdk \
-              --title "Release ${RELEASE_DATE}" --generate-notes --target "$GITHUB_SHA" \
-              --repo "$GITHUB_REPOSITORY"
-          fi
+          PREFIX="release/${RELEASE_DATE}/"
+          
+          # Lấy danh sách các release đã có trong ngày và tìm số thứ tự lớn nhất
+          LAST_NUM=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' \
+            | grep "^${PREFIX}" \
+
+            | sed "s|^${PREFIX}||" \
+            | grep -E '^[0-999]+$' \
+            | sort -n \
+            | tail -n 1)
+          
+          NEXT_NUM=$(( ${LAST_NUM:-0} + 1 ))
+          RELEASE_TAG="${PREFIX}${NEXT_NUM}"
+          
+          gh release create "$RELEASE_TAG" build/anion-ext2.img build/anion-ext2.vmdk \
+            --title "Release ${RELEASE_DATE} #${NEXT_NUM}" --generate-notes --target "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY"
+
 
       - name: Upload disk images to GitHub Release
         if: github.event_name == 'release' && github.event.action == 'published' && !startsWith(github.event.release.tag_name, 'release/')
